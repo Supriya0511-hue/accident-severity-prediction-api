@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, inspect, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from auth import (
@@ -677,7 +678,13 @@ def home():
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     """Authenticate one of the three preassigned police officers and issue a JWT token."""
     clean_email = payload.email.strip().lower()
-    officer = db.query(Officer).filter(func.lower(Officer.email) == clean_email).first()
+    try:
+        officer = db.query(Officer).filter(func.lower(Officer.email) == clean_email).first()
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication database is temporarily unavailable.",
+        )
 
     if not officer or not verify_password(payload.password, officer.password_hash):
         raise HTTPException(

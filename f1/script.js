@@ -135,11 +135,21 @@ class AuthService {
     }
 
     if (!response.ok) {
-      let detail = 'Invalid officer email or password.';
+      let detail = '';
       try {
         const errJson = await response.json();
-        detail = errJson.detail || detail;
+        detail = errJson.detail || '';
       } catch (e) {}
+
+      if (!detail) {
+        if (response.status === 401) {
+          detail = 'Invalid officer email or password.';
+        } else if (response.status === 503) {
+          detail = 'Authentication database temporarily unavailable.';
+        } else {
+          detail = `Authentication server error (HTTP ${response.status}). Please try again later.`;
+        }
+      }
       throw new Error(detail);
     }
 
