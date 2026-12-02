@@ -21,7 +21,7 @@ from models import Officer
 router = APIRouter(prefix="/time-detector", tags=["Accident-Prone Time Detector"])
 
 BASE_DIR = Path(__file__).resolve().parent
-DATASET_PATH = BASE_DIR / "Us_Accidents.csv"
+SUMMARY_DATASET_PATH = BASE_DIR / "data" / "time_detector_summary.csv.gz"
 
 FIVE_STATES = {
     "CA": "California",
@@ -66,38 +66,30 @@ def _format_hour_12(hour: int) -> str:
 @lru_cache(maxsize=1)
 def load_historical_dataset() -> pd.DataFrame:
     """
-    Load and cache the historical accident dataset columns once in memory,
+    Load and cache the pre-aggregated historical accident summary dataset once in memory,
     restricted to the five supported RoadWise AI states.
     """
-    if not DATASET_PATH.exists():
-        raise RuntimeError(f"Historical dataset not found at {DATASET_PATH}")
+    if not SUMMARY_DATASET_PATH.exists():
+        raise RuntimeError(f"Historical summary dataset not found at {SUMMARY_DATASET_PATH}")
 
-    usecols = ["State", "Start_Time", "Weather_Condition", "Sunrise_Sunset"]
-    df = pd.read_csv(DATASET_PATH, usecols=usecols, low_memory=False)
+    df = pd.read_csv(SUMMARY_DATASET_PATH, compression="gzip", keep_default_na=False)
 
-    df["State"] = df["State"].fillna("").astype(str).str.strip().str.upper()
+    df["State"] = df["State"].astype(str).str.strip().str.upper()
     df = df[df["State"].isin(FIVE_STATES.keys())].copy()
 
-    dt = pd.to_datetime(df["Start_Time"], errors="coerce", format="mixed")
-    df = df.loc[dt.notna()].copy()
-    dt = dt.loc[df.index]
-
-    df["Weather_Condition"] = (
-        df["Weather_Condition"].fillna("Unknown").astype(str).str.strip()
-    )
+    df["Weather_Condition"] = df["Weather_Condition"].astype(str).str.strip()
     df.loc[df["Weather_Condition"] == "", "Weather_Condition"] = "Unknown"
 
-    df["Sunrise_Sunset"] = (
-        df["Sunrise_Sunset"].fillna("Unknown").astype(str).str.strip()
-    )
+    df["Sunrise_Sunset"] = df["Sunrise_Sunset"].astype(str).str.strip()
     df.loc[df["Sunrise_Sunset"] == "", "Sunrise_Sunset"] = "Unknown"
 
-    df["year"] = dt.dt.year.astype(int)
-    df["day_of_week"] = dt.dt.dayofweek.astype(int)  # 0=Monday .. 6=Sunday
-    df["hour"] = dt.dt.hour.astype(int)  # 0 .. 23
+    df["year"] = df["year"].astype(int)
+    df["day_of_week"] = df["day_of_week"].astype(int)  # 0=Monday .. 6=Sunday
+    df["hour"] = df["hour"].astype(int)  # 0 .. 23
+    df["count"] = df["count"].astype(int)
+    df["first_seen_order"] = df["first_seen_order"].astype(int)
     df["is_weekend"] = df["day_of_week"] >= 5
 
-    df.drop(columns=["Start_Time"], inplace=True)
     return df
 
 
@@ -205,7 +197,7 @@ def get_time_detector_options(
             detail=f"Unsupported state '{state}'. Supported states: {', '.join(FIVE_STATES.keys())}.",
         )
 
-    state_counts = df["State"].value_counts()
+    state_counts = df.groupby("State")["count"].sum()
     states = [
         {
             "code": code,
@@ -216,7 +208,7 @@ def get_time_detector_options(
     ]
 
     state_df = df[df["State"] == norm_state]
-    year_counts = state_df["year"].value_counts()
+    year_counts = state_df.groupby("year")["count"].sum()
     years = [
         {"year": int(yr), "count": int(cnt)}
         for yr, cnt in sorted(year_counts.items(), key=lambda x: x[0], reverse=True)
@@ -276,10 +268,10 @@ def get_accident_time_analysis(
         mask &= df["is_weekend"]
 
     filtered = df.loc[mask]
-    total_accidents = int(len(filtered))
+    total_accidents = int(filtered["count"].sum())
 
     # Hourly frequency (0..23)
-    hour_counts_series = filtered["hour"].value_counts() if total_accidents > 0 else pd.Series(dtype=int)
+    hour_counts_series = filtered.groupby("hour")["count"].sum() if total_accidents > 0 else pd.Series(dtype=int)
     hourly_frequency = [
         {
             "hour": h,
@@ -291,7 +283,7 @@ def get_accident_time_analysis(
     ]
 
     # Daily frequency (Monday..Sunday)
-    day_counts_series = filtered["day_of_week"].value_counts() if total_accidents > 0 else pd.Series(dtype=int)
+    day_counts_series = filtered.groupby("day_of_week")["count"].sum() if total_accidents > 0 else pd.Series(dtype=int)
     daily_frequency = [
         {
             "day_index": idx,
@@ -306,7 +298,7 @@ def get_accident_time_analysis(
     max_cell_count = 0
     peak_cell = {"day": "N/A", "day_index": None, "hour": None, "count": 0}
     if total_accidents > 0:
-        grouped = filtered.groupby(["day_of_week", "hour"]).size()
+        grouped = filtered.groupby(["day_of_week", "hour"])["count"].sum()
         for (d_idx, hr), cnt in grouped.items():
             c_int = int(cnt)
             d_int = int(d_idx)
@@ -350,30 +342,39 @@ def get_accident_time_analysis(
         sorted_hours = sorted(hourly_frequency, key=lambda x: x["count"], reverse=True)
         peak_hours_list = [h["hour"] for h in sorted_hours[:3] if h["count"] > 0]
         peak_subset = filtered[filtered["hour"].isin(peak_hours_list)]
-        peak_subset_total = int(len(peak_subset))
+        peak_subset_total = int(peak_subset["count"].sum())
 
-        weather_counts = peak_subset["Weather_Condition"].value_counts().head(5)
+        weather_agg = (
+            peak_subset.groupby("Weather_Condition")
+            .agg(count=("count", "sum"), first_seen=("first_seen_order", "min"))
+            .sort_values(by=["count", "first_seen"], ascending=[False, True])
+            .head(5)
+        )
         weather_items = [
             {
                 "condition": str(cond),
-                "count": int(cnt),
-                "percentage": round((int(cnt) / peak_subset_total) * 100, 1)
+                "count": int(row["count"]),
+                "percentage": round((int(row["count"]) / peak_subset_total) * 100, 1)
                 if peak_subset_total > 0
                 else 0.0,
             }
-            for cond, cnt in weather_counts.items()
+            for cond, row in weather_agg.iterrows()
         ]
 
-        lighting_counts = peak_subset["Sunrise_Sunset"].value_counts()
+        lighting_agg = (
+            peak_subset.groupby("Sunrise_Sunset")
+            .agg(count=("count", "sum"), first_seen=("first_seen_order", "min"))
+            .sort_values(by=["count", "first_seen"], ascending=[False, True])
+        )
         lighting_items = [
             {
                 "condition": str(cond),
-                "count": int(cnt),
-                "percentage": round((int(cnt) / peak_subset_total) * 100, 1)
+                "count": int(row["count"]),
+                "percentage": round((int(row["count"]) / peak_subset_total) * 100, 1)
                 if peak_subset_total > 0
                 else 0.0,
             }
-            for cond, cnt in lighting_counts.items()
+            for cond, row in lighting_agg.iterrows()
         ]
     else:
         peak_hour_entry = {"hour": None, "label": "N/A", "range_label": "N/A", "count": 0}
