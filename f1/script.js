@@ -12,9 +12,9 @@
 // =============================================================================
 
 const DEFAULT_API_BASE_URL =
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-    ? 'http://127.0.0.1:8000'
-    : 'https://accident-severity-prediction-api.onrender.com';
+  (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+    ? window.location.origin
+    : 'http://127.0.0.1:8000';
 
 const RESOLVED_BASE_URL = (
   localStorage.getItem('roadwise_api_base_url') ||

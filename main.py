@@ -12,6 +12,8 @@ import numpy as np
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, inspect, text
 from sqlalchemy.orm import Session
@@ -43,6 +45,7 @@ except ImportError:
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_DIR = BASE_DIR / "model"
+FRONTEND_DIR = BASE_DIR / "f1"
 
 try:
     model_path = MODEL_DIR / "accident_severity_rf_compressed.joblib"
@@ -664,18 +667,10 @@ def serialize_prediction(rec: Prediction, officer: Officer) -> dict:
 # 8. HOME & AUTHENTICATION ENDPOINTS
 # ==========================================
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def home():
-
-    return {
-        "status": "Running",
-        "project": "Accident Severity Prediction",
-        "model": "Random Forest Classifier",
-        "features": len(feature_columns),
-        "xai_enabled": explainer is not None,
-        "evaluation_mode": EVALUATION_MODE,
-        "message": "API is ready for predictions, SHAP explanations, and officer analytics."
-    }
+    """Serve the RoadWise AI frontend application."""
+    return FileResponse(FRONTEND_DIR / "index.html")
 
 
 @app.post("/auth/login")
@@ -1155,6 +1150,14 @@ def restore_prediction(
 ):
     """Restore an archived prediction belonging to the authenticated officer."""
     return _set_prediction_archive_state(prediction_id, False, current_officer, db)
+
+
+# ==========================================
+# 11. SERVE FRONTEND STATIC ASSETS
+# ==========================================
+# Mounted after all API routes so API endpoints and /docs always take precedence.
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
 
 
 
