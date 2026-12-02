@@ -28,6 +28,22 @@ const API_CONFIG = {
   SESSION_TIMEOUT_HOURS: 8
 };
 
+/**
+ * Safely read and parse a Fetch Response body exactly once.
+ * Prevents "Unexpected end of JSON input" on empty or malformed server responses.
+ */
+async function safeParseJson(response) {
+  const rawText = await response.text();
+  if (!rawText || !rawText.trim()) {
+    return { data: null, isEmpty: true, isInvalidJson: false, rawText: '' };
+  }
+  try {
+    return { data: JSON.parse(rawText), isEmpty: false, isInvalidJson: false, rawText };
+  } catch (e) {
+    return { data: null, isEmpty: false, isInvalidJson: true, rawText };
+  }
+}
+
 // Five Most Frequent States based on actual US_Accidents.csv counts
 const SUPPORTED_STATES = {
   'CA': {
@@ -933,17 +949,18 @@ class PredictionEngine {
       throw new Error('Session expired. Please log in again.');
     }
 
+    const parsed = await safeParseJson(response);
+
     if (!response.ok) {
-      const errBody = await response.text();
-      let errorDetail = response.statusText;
-      try {
-        const parsed = JSON.parse(errBody);
-        errorDetail = parsed.detail || errorDetail;
-      } catch (e) {}
+      const errorDetail = parsed.data?.detail || response.statusText || `HTTP ${response.status}`;
       throw new Error(`Backend Error (${response.status}): ${errorDetail}`);
     }
 
-    const apiResult = await response.json();
+    if (parsed.isEmpty || parsed.isInvalidJson || !parsed.data || typeof parsed.data !== 'object') {
+      throw new Error('The server returned an empty or incomplete prediction response. Please try again.');
+    }
+
+    const apiResult = parsed.data;
     console.log('[RoadWise AI] Received prediction response:', apiResult);
 
     const explanationData = apiResult.explanation || null;
@@ -1070,10 +1087,16 @@ class StateAnalysisManager {
         return;
       }
 
-      const data = await res.json();
+      const parsed = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data.detail || 'Failed to reset test predictions.');
+        throw new Error(parsed.data?.detail || `Failed to reset test predictions (HTTP ${res.status}).`);
       }
+
+      if (parsed.isEmpty || parsed.isInvalidJson || !parsed.data || typeof parsed.data !== 'object') {
+        throw new Error('The server returned an empty or invalid response while resetting test predictions. Please try again.');
+      }
+
+      const data = parsed.data;
 
       if (feedbackEl && feedbackText) {
         feedbackEl.className = 'alert alert-success';
@@ -2957,10 +2980,16 @@ class TimeDetectorManager {
         window.location.reload();
         return;
       }
-      const data = await res.json();
+      const parsed = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data.detail || 'Failed to analyze historical accident times.');
+        throw new Error(parsed.data?.detail || `Failed to analyze historical accident times (HTTP ${res.status}).`);
       }
+
+      if (parsed.isEmpty || parsed.isInvalidJson || !parsed.data || typeof parsed.data !== 'object') {
+        throw new Error('The server returned an empty or invalid response from Time Analysis. Please try again.');
+      }
+
+      const data = parsed.data;
 
       this.renderDashboard(data);
     } catch (err) {
