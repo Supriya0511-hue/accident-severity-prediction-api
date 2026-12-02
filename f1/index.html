@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RoadWise AI – Accident Severity Prediction</title>
+  
+  <!-- Favicon Shield Icon -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230284c7'><path d='M12 2L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-3z'/></svg>">
+  
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Leaflet CSS (Local with CDN fallback) -->
+  <link rel="stylesheet" href="assets/leaflet/leaflet.css">
+  
+  <!-- Application Stylesheet -->
+  <link rel="stylesheet" href="style.css?v=8.5">
+</head>
+<body>
+
+  <!-- ========================================================================= -->
+  <!-- 1. POLICE OFFICER LOGIN SCREEN (Overlay / Gatekeeper)                     -->
+  <!-- ========================================================================= -->
+  <div id="login-screen" class="login-screen">
+    <div class="login-backdrop"></div>
+    <div class="login-card">
+      
+      <!-- Brand & Security Shield -->
+      <div class="login-brand">
+        <div class="brand-shield-wrapper">
+          <svg class="shield-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-3z" />
+            <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <h1 class="brand-title">RoadWise AI</h1>
+        <p class="brand-subtitle">Law Enforcement Accident Severity Intelligence</p>
+      </div>
+
+      <div class="login-header">
+        <h2>Police Officer Login</h2>
+        <p>Authenticate with your departmental badge credentials to access the prediction portal.</p>
+      </div>
+
+      <!-- Login Alert / Error Message -->
+      <div id="login-alert" class="alert alert-danger hidden" role="alert">
+        <span class="alert-icon">⚠️</span>
+        <span id="login-alert-msg" class="alert-text">Invalid Officer ID or Password.</span>
+      </div>
+
+      <!-- Login Form -->
+      <form id="login-form" novalidate>
+        <div class="form-group">
+          <label for="officer-id-input">
+            <span class="label-text">Officer Email</span>
+            <span class="badge-tag">Required</span>
+          </label>
+          <div class="input-with-icon">
+            <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+            <input type="email" id="officer-id-input" placeholder="e.g. officer@department.gov" autocomplete="username" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="officer-password-input">
+            <span class="label-text">Secure Passphrase</span>
+            <span class="badge-tag">Required</span>
+          </label>
+          <div class="input-with-icon">
+            <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <input type="password" id="officer-password-input" placeholder="Enter secure password" autocomplete="current-password" required>
+            <button type="button" id="toggle-password-btn" class="icon-btn-toggle" title="Show/Hide Password" aria-label="Toggle password visibility">
+              <svg id="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="login-actions">
+          <button type="submit" id="login-submit-btn" class="btn btn-primary btn-block">
+            <span>Verify Credentials & Enter</span>
+            <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </button>
+          
+          <div class="login-footer-links">
+            <button type="button" id="forgot-password-link" class="link-btn">Forgot Passphrase / Dispatch Reset?</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="security-compliance-footer">
+        <p>🔒 Law Enforcement Official Use Only • JWT & MySQL Authenticated Access</p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- FORGOT PASSWORD MODAL                                                     -->
+  <!-- ========================================================================= -->
+  <div id="forgot-password-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <span class="modal-icon">🛡️</span>
+          <h3>Department Credential Recovery</h3>
+        </div>
+        <button type="button" class="modal-close-btn" id="close-forgot-modal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p>In accordance with CJIS and Law Enforcement IT Security Policies, automated public password resets and public registrations are disabled.</p>
+        <div class="recovery-box">
+          <div class="recovery-item">
+            <strong>Highway Patrol IT Operations Desk:</strong>
+            <span>Contact your system administrator to reset credentials for your preassigned officer account.</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="ack-forgot-modal">Understood</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ========================================================================= -->
+  <!-- 2. MAIN APPLICATION WORKSPACE (Dashboard & History)                       -->
+  <!-- ========================================================================= -->
+  <div id="app-workspace" class="app-workspace hidden">
+    <!-- FULL-WIDTH TOP APPLICATION HEADER -->
+    <header class="app-header">
+      <!-- Left Section: Large Traffic Police Logo + Caption Below -->
+      <div class="header-left-brand">
+        <img src="assets/sidebar-emblem.svg?v=2.0" alt="Traffic Police AI Command Logo" class="header-brand-logo" />
+        <span class="header-dept-tag">TRAFFIC POLICE AI COMMAND</span>
+      </div>
+
+      <!-- Middle Section: RoadWise AI Info -->
+      <div class="header-middle-info">
+        <div class="welcome-title-row">
+          <button type="button" id="mobile-menu-toggle" class="mobile-menu-toggle" aria-label="Toggle navigation menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <h1>RoadWise <span class="brand-ai">AI</span></h1>
+          <span class="header-pill">Random Forest ML Core</span>
+        </div>
+        <p class="header-caption">AI-powered accident severity prediction and risk insights for safer roads.</p>
+        <div class="header-accent-line" aria-hidden="true"></div>
+        <p class="header-sub">
+          Welcome, <strong id="header-officer-greeting">Officer</strong>
+          <span class="pipe-sep">•</span>
+          <span id="header-department">Highway Patrol</span>
+        </p>
+      </div>
+
+      <!-- Right Section: Date -->
+      <div class="header-right">
+        <div class="header-actions">
+          <div class="header-date-badge">
+            <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+            <span id="current-date-display">Today</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- WORKSPACE BODY BELOW HEADER (Left Sidebar + Right Main Content) -->
+    <div class="workspace-body">
+      <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
+      <!-- Vertical Sidebar Navigation (Starts below header) -->
+      <aside class="app-sidebar" id="app-sidebar">
+        <!-- Navigation Tabs -->
+        <nav class="sidebar-nav">
+          <div class="nav-section-label">COMMAND NAVIGATION</div>
+          <button type="button" class="nav-item active" data-tab="dashboard" id="nav-dashboard">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="7" height="7"></rect>
+              <rect x="14" y="3" width="7" height="7"></rect>
+              <rect x="14" y="14" width="7" height="7"></rect>
+              <rect x="3" y="14" width="7" height="7"></rect>
+            </svg>
+            <span class="nav-title">Dashboard</span>
+            <span class="nav-badge">Live</span>
+          </button>
+
+          <button type="button" class="nav-item" data-tab="state-analysis" id="nav-state-analysis">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="20" x2="18" y2="10"></line>
+              <line x1="12" y1="20" x2="12" y2="4"></line>
+              <line x1="6" y1="20" x2="6" y2="14"></line>
+            </svg>
+            <span class="nav-title">State-Wise Analysis</span>
+            <span class="nav-badge" id="state-analysis-badge">Analytics</span>
+          </button>
+
+          <button type="button" class="nav-item" data-tab="time-detector" id="nav-time-detector">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            <span class="nav-title">Accident-Prone Time Detector</span>
+            <span class="nav-badge">Historical</span>
+          </button>
+        </nav>
+
+        <!-- Five State Jurisdiction Notice -->
+        <div class="sidebar-jurisdiction-card">
+          <div class="jurisdiction-header">
+            <span class="pulse-dot"></span>
+            <strong>Five-State Focus</strong>
+          </div>
+          <p class="jurisdiction-text">Currently supporting five selected states based on the accident dataset:</p>
+          <div class="jurisdiction-tags">
+            <span class="j-tag" title="California - 113k records">CA</span>
+            <span class="j-tag" title="Florida - 56k records">FL</span>
+            <span class="j-tag" title="Texas - 37k records">TX</span>
+            <span class="j-tag" title="South Carolina - 24k records">SC</span>
+            <span class="j-tag" title="New York - 22k records">NY</span>
+          </div>
+        </div>
+
+        <!-- API & System Status -->
+        <div class="sidebar-footer">
+          <div class="system-status-indicator">
+            <span class="status-indicator-light" id="api-status-light"></span>
+            <div class="status-details">
+              <span class="status-title">FastAPI Backend</span>
+              <span class="status-sub" id="api-status-text">Connected</span>
+            </div>
+          </div>
+          <div class="officer-mini-card">
+            <div class="officer-avatar" id="officer-avatar-initials">PO</div>
+            <div class="officer-info">
+              <strong id="sidebar-officer-name">Officer</strong>
+              <span id="sidebar-officer-badge">Badge #----</span>
+            </div>
+          </div>
+
+          <button type="button" id="logout-btn" class="sidebar-logout-btn" title="Sign out of officer session">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            <span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Content Area -->
+      <main class="app-main">
+
+      <!-- ===================================================================== -->
+      <!-- SECTION A: DASHBOARD (Single Main Working Page)                       -->
+      <!-- ===================================================================== -->
+      <div id="section-dashboard" class="tab-pane active">
+        
+        <!-- B. Compact Prediction Statistics -->
+        <section class="stats-grid" aria-label="Prediction Statistics">
+          <div class="stat-card stat-total">
+            <div class="stat-icon-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+              </svg>
+            </div>
+            <div class="stat-content">
+              <span class="stat-label">Total Predictions</span>
+              <h3 class="stat-number" id="stat-total-count">0</h3>
+            </div>
+          </div>
+
+          <div class="stat-card stat-class-1">
+            <div class="stat-indicator-bar bar-class-1"></div>
+            <div class="stat-content">
+              <div class="stat-header-row">
+                <span class="stat-label">Class 1 • Minor</span>
+                <span class="severity-dot dot-class-1"></span>
+              </div>
+              <h3 class="stat-number" id="stat-class-1-count">0</h3>
+              <span class="stat-sub">Low severity impact</span>
+            </div>
+          </div>
+
+          <div class="stat-card stat-class-2">
+            <div class="stat-indicator-bar bar-class-2"></div>
+            <div class="stat-content">
+              <div class="stat-header-row">
+                <span class="stat-label">Class 2 • Moderate</span>
+                <span class="severity-dot dot-class-2"></span>
+              </div>
+              <h3 class="stat-number" id="stat-class-2-count">0</h3>
+              <span class="stat-sub">Cautionary assessment</span>
+            </div>
+          </div>
+
+          <div class="stat-card stat-class-3">
+            <div class="stat-indicator-bar bar-class-3"></div>
+            <div class="stat-content">
+              <div class="stat-header-row">
+                <span class="stat-label">Class 3 • Serious</span>
+                <span class="severity-dot dot-class-3"></span>
+              </div>
+              <h3 class="stat-number" id="stat-class-3-count">0</h3>
+              <span class="stat-sub">Requires medical support</span>
+            </div>
+          </div>
+
+          <div class="stat-card stat-class-4">
+            <div class="stat-indicator-bar bar-class-4"></div>
+            <div class="stat-content">
+              <div class="stat-header-row">
+                <span class="stat-label">Class 4 • Severe</span>
+                <span class="severity-dot dot-class-4"></span>
+              </div>
+              <h3 class="stat-number" id="stat-class-4-count">0</h3>
+              <span class="stat-sub">Critical emergency state</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Main Dashboard Working Row: Map + Minimal Input Form -->
+        <div class="dashboard-main-grid">
+          
+          <!-- C. Main Interactive Map Column -->
+          <div class="map-column">
+            <div class="card map-card">
+              <div class="card-header map-card-header">
+                <div class="map-title-wrap">
+                  <div class="header-icon-badge">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+                      <line x1="8" y1="2" x2="8" y2="18"></line>
+                      <line x1="16" y1="6" x2="16" y2="22"></line>
+                    </svg>
+                  </div>
+                  <div>
+                    <h2 class="card-title">Geographical Incident Map</h2>
+                    <p class="card-subtitle">Click anywhere within the selected state boundary to pinpoint accident location</p>
+                  </div>
+                </div>
+
+                <!-- Map State Sync & Boundary Indicator -->
+                <div class="map-controls-bar">
+                  <div class="state-select-wrap">
+                    <label for="map-state-select" class="control-label">Focus State:</label>
+                    <select id="map-state-select" class="form-select-sm">
+                      <option value="CA" selected>CA – California</option>
+                      <option value="FL">FL – Florida</option>
+                      <option value="TX">TX – Texas</option>
+                      <option value="SC">SC – South Carolina</option>
+                      <option value="NY">NY – New York</option>
+                    </select>
+                  </div>
+
+                  <button type="button" id="recenter-map-btn" class="btn btn-sm btn-outline" title="Recenter state view">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                    <span>Recenter</span>
+                  </button>
+
+                  <button type="button" id="map-find-nearby-btn" class="btn btn-sm btn-primary" title="Search and display nearby Police Stations & Ambulances on the map">
+                    <span>🚨 Nearby Services</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Map Container -->
+              <div class="map-container-wrapper">
+                <div id="accident-map" class="accident-map"></div>
+                
+                <!-- Map Floating Location Overlay Badge -->
+                <div class="map-location-pill" id="map-location-pill">
+                  <span class="loc-pin-icon">📍</span>
+                  <div class="loc-text">
+                    <strong id="map-location-coords">Click on map to select accident site</strong>
+                    <span id="map-location-status" class="loc-status-ready">Ready for selection</span>
+                  </div>
+                </div>
+
+                <!-- Loading / Geocoding Spinner overlay -->
+                <div id="map-loader" class="map-loader hidden">
+                  <div class="spinner-sm"></div>
+                  <span>Searching nearby facilities...</span>
+                </div>
+              </div>
+
+              <!-- Map Footer Status / Dataset Note -->
+              <div class="map-card-footer">
+                <div class="state-supported-note">
+                  <span class="info-icon">ℹ️</span>
+                  <span>Currently supporting five selected states based on the accident dataset: CA, FL, TX, SC, NY.</span>
+                </div>
+                <div class="map-legend">
+                  <span class="legend-group-title">Severity:</span>
+                  <span class="legend-item"><span class="legend-color legend-c1"></span> Class 1</span>
+                  <span class="legend-item"><span class="legend-color legend-c2"></span> Class 2</span>
+                  <span class="legend-item"><span class="legend-color legend-c3"></span> Class 3</span>
+                  <span class="legend-item"><span class="legend-color legend-c4"></span> Class 4</span>
+                  <span class="legend-sep">|</span>
+                  <span class="legend-group-title">Emergency:</span>
+                  <span class="legend-item"><span class="legend-icon-badge badge-police">👮</span> Police</span>
+                  <span class="legend-item"><span class="legend-icon-badge badge-hospital">🏥</span> Hospital</span>
+                  <span class="legend-item"><span class="legend-icon-badge badge-ambulance">🚑</span> Ambulance</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- D. Minimal Prediction Input Form Column -->
+          <div class="form-column">
+            <div class="card form-card">
+              <div class="card-header">
+                <div class="header-icon-badge">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10 9 9 9 8 9"></polyline>
+                  </svg>
+                </div>
+                <div>
+                  <h2 class="card-title">Prediction Parameters</h2>
+                </div>
+              </div>
+
+              <!-- Form Validation Banner -->
+              <div id="form-validation-alert" class="alert alert-warning hidden" role="alert">
+                <span class="alert-icon">⚠️</span>
+                <span id="form-validation-text" class="alert-text">Please select an accident location on the map.</span>
+              </div>
+
+              <form id="prediction-form" class="prediction-form" novalidate>
+                
+                <!-- 1. DATE PICKER -->
+                <div class="form-group">
+                  <label for="accident-date" class="form-label">Date</label>
+                  <div class="input-with-icon">
+                    <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                      <line x1="16" y1="2" x2="16" y2="6"></line>
+                      <line x1="8" y1="2" x2="8" y2="6"></line>
+                      <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                    <input type="date" id="accident-date" class="form-input" required>
+                  </div>
+                </div>
+
+                <!-- 1B. TIME OF ACCIDENT PICKER -->
+                <div class="form-group">
+                  <label for="accident-time" class="form-label">Time of Accident</label>
+                  <div class="input-with-icon">
+                    <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                    <input type="time" id="accident-time" class="form-input" required>
+                  </div>
+                </div>
+
+                <!-- 2. STATE DROPDOWN -->
+                <div class="form-group">
+                  <label for="accident-state" class="form-label">State</label>
+                  <div class="input-with-icon">
+                    <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+                      <line x1="8" y1="2" x2="8" y2="18"></line>
+                      <line x1="16" y1="6" x2="16" y2="22"></line>
+                    </svg>
+                    <select id="accident-state" class="form-select" required>
+                      <option value="CA" selected>CA – California</option>
+                      <option value="FL">FL – Florida</option>
+                      <option value="TX">TX – Texas</option>
+                      <option value="SC">SC – South Carolina</option>
+                      <option value="NY">NY – New York</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- 3. WEATHER CONDITION DROPDOWN -->
+                <div class="form-group">
+                  <label for="accident-weather" class="form-label">Weather Condition</label>
+                  <div class="input-with-icon">
+                    <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+                    </svg>
+                    <select id="accident-weather" class="form-select" required>
+                      <option value="Fair" selected>Fair / Clear Sky</option>
+                      <option value="Mostly Cloudy">Mostly Cloudy</option>
+                      <option value="Cloudy">Cloudy</option>
+                      <option value="Clear">Clear</option>
+                      <option value="Partly Cloudy">Partly Cloudy</option>
+                      <option value="Overcast">Overcast</option>
+                      <option value="Light Rain">Light Rain</option>
+                      <option value="Rain">Rain</option>
+                      <option value="Heavy Rain">Heavy Rain</option>
+                      <option value="Scattered Clouds">Scattered Clouds</option>
+                      <option value="Light Snow">Light Snow</option>
+                      <option value="Fog">Fog</option>
+                      <option value="Haze">Haze</option>
+                      <option value="Fair / Windy">Fair / Windy</option>
+                      <option value="Other">Other / Unlisted Weather</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- 4. ADDITIONAL ROAD FEATURE DROPDOWN -->
+                <div class="form-group">
+                  <label for="road-feature-select" class="form-label">Additional Road Feature</label>
+                  <div class="input-with-icon">
+                    <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                      <polyline points="2 17 12 22 22 17"></polyline>
+                      <polyline points="2 12 12 17 22 12"></polyline>
+                    </svg>
+                    <select id="road-feature-select" class="form-select" required>
+                      <option value="None" selected>None</option>
+                      <option value="Junction">Junction</option>
+                      <option value="Traffic Signal">Traffic Signal</option>
+                      <option value="Crossing">Crossing</option>
+                      <option value="Stop">Stop</option>
+                      <option value="Railway">Railway</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Submit Prediction Button -->
+                <button type="submit" id="predict-btn" class="btn btn-predict btn-block">
+                  <div class="btn-content">
+                    <svg class="btn-predict-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                    </svg>
+                    <span id="predict-btn-text">Predict Severity</span>
+                  </div>
+                  <div id="predict-spinner" class="spinner-sm hidden"></div>
+                </button>
+
+              </form>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- =================================================================== -->
+        <!-- 7. PREDICTION RESULT CARD (Inside Dashboard)                        -->
+        <!-- =================================================================== -->
+        <section id="result-section" class="result-section hidden">
+          <div class="card result-card" id="result-card">
+            
+            <div class="result-card-header">
+              <div class="result-header-left">
+                <span class="result-tag">Official ML Evaluation</span>
+                <h3 class="result-card-title">Accident Severity Analysis Result</h3>
+                <span class="prediction-meta" id="result-meta-info">Prediction ID: RW-20261123-0001 • Timestamp: --</span>
+              </div>
+
+              <!-- Severity Badge (Class 1 to 4) -->
+              <div class="severity-badge-hero" id="result-severity-badge">
+                <span class="severity-hero-class" id="result-class-text">Class 2</span>
+                <span class="severity-hero-title" id="result-severity-title">Moderate Accident</span>
+              </div>
+            </div>
+
+            <!-- Severity Description (from API) -->
+            <div class="severity-description-box" id="result-description-box">
+              <span class="quote-icon">📢</span>
+              <p id="result-severity-message">Moderate accident - Exercise caution and assess the situation carefully.</p>
+            </div>
+
+            <!-- Result Grid: Probabilities & Inputs -->
+            <div class="result-content-grid">
+              
+              <!-- Probabilities Breakdown -->
+              <div class="probabilities-panel">
+                <h4>Model Class Probabilities</h4>
+                <div class="prob-bars-list" id="prob-bars-list">
+                  <!-- Injected via script.js -->
+                </div>
+              </div>
+
+              <!-- Parameter Summary -->
+              <div class="summary-parameters-panel">
+                <h4>Incident Context Breakdown</h4>
+                <div class="summary-specs-list">
+                  <div class="summary-spec-item">
+                    <span class="spec-label">Selected State:</span>
+                    <strong class="spec-value" id="summary-state">CA – California</strong>
+                  </div>
+                  <div class="summary-spec-item">
+                    <span class="spec-label">Incident Date:</span>
+                    <strong class="spec-value" id="summary-date">2026-11-23</strong>
+                  </div>
+                  <div class="summary-spec-item">
+                    <span class="spec-label">Time of Accident:</span>
+                    <strong class="spec-value" id="summary-time">--:--</strong>
+                  </div>
+                  <div class="summary-spec-item">
+                    <span class="spec-label">Weather:</span>
+                    <strong class="spec-value" id="summary-weather">Fair</strong>
+                  </div>
+                  <div class="summary-spec-item">
+                    <span class="spec-label">Road Feature:</span>
+                    <strong class="spec-value" id="summary-feature">Traffic Signal</strong>
+                  </div>
+                  <div class="summary-spec-item">
+                    <span class="spec-label">Coordinates:</span>
+                    <strong class="spec-value" id="summary-coords">34.0522, -118.2437</strong>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Mandatory Disclaimer -->
+            <div class="result-disclaimer">
+              <span class="disclaimer-icon">⚖️</span>
+              <p>RoadWise AI provides an ML-based severity estimate. It does not represent a confirmed accident outcome.</p>
+            </div>
+
+            <!-- 8. Nearby Police Stations & Ambulances Section -->
+            <div class="nearby-services-cta-row">
+              <div class="nearby-cta-info">
+                <h4>Emergency Response Facilities</h4>
+                <p id="nearby-btn-explanation">
+                  Search genuine police stations, hospitals, and ambulance stations around the accident location using OpenStreetMap.
+                </p>
+              </div>
+
+              <!-- Button: Find Nearby Police Stations & Ambulances -->
+              <div class="nearby-btn-container">
+                <button type="button" id="find-nearby-btn" class="btn btn-nearby">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
+                    <path d="M2 12h20"></path>
+                  </svg>
+                  <span>Find Nearby Police Stations & Ambulances</span>
+                </button>
+                <span id="nearby-status-tooltip" class="nearby-tooltip-text">
+                  Displays police (👮), hospital (🏥), and ambulance (🚑) symbols on the map.
+                </span>
+              </div>
+            </div>
+
+            <!-- Nearby Facilities Results Drawer / List -->
+            <div id="nearby-results-panel" class="nearby-results-panel hidden">
+              <div class="nearby-panel-header">
+                <div class="panel-header-left">
+                  <span class="nearby-badge">OSM Live Query</span>
+                  <h4>Nearby Verified Emergency Reference Locations</h4>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline" id="close-nearby-panel">Close Panel</button>
+              </div>
+
+              <div id="nearby-facility-list" class="nearby-facility-grid">
+                <!-- Dynamically populated -->
+              </div>
+
+              <div class="nearby-disclaimer-card">
+                <span class="disc-icon">⚠️</span>
+                <span>
+                  <strong>Safety Notice:</strong> Reference locations are retrieved from live OpenStreetMap records. RoadWise AI does not claim emergency services have been dispatched or that emergency personnel are currently available. Always dial 911 for real-time dispatch.
+                </span>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- =================================================================== -->
+          <!-- 7B. EXPLAINABLE AI (XAI) SECTION – SHAP FEATURE ATTRIBUTION         -->
+          <!-- =================================================================== -->
+          <div class="card xai-card" id="xai-explanation-card">
+            
+            <div class="card-header xai-header">
+              <div class="xai-header-left">
+                <div class="header-icon-badge xai-icon-badge">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="card-title xai-title">Why Did the Model Predict This?</h3>
+                  <p class="card-subtitle">SHAP (SHapley Additive exPlanations) Feature Attribution</p>
+                </div>
+              </div>
+              <div class="xai-target-badge-wrap">
+                <span class="xai-target-badge" id="xai-target-class-badge">Predicted Severity</span>
+              </div>
+            </div>
+
+            <div class="xai-card-body">
+
+              <!-- Fallback message if XAI generation is unavailable -->
+              <div id="xai-unavailable-msg" class="xai-unavailable-box hidden">
+                <span class="xai-unavail-icon">ℹ️</span>
+                <p id="xai-unavail-text">Explanation is temporarily unavailable. The severity prediction was completed successfully.</p>
+              </div>
+
+              <!-- Active XAI Content Container -->
+              <div id="xai-content-wrap">
+
+                <!-- C. Dynamic Human-Readable Explanation -->
+                <div class="xai-narrative-card">
+                  <div class="xai-narrative-header">
+                    <span class="xai-narrative-icon">💡</span>
+                    <span class="xai-narrative-title">Officer Decision Support Summary</span>
+                  </div>
+                  <p id="xai-narrative-text" class="xai-narrative-text">
+                    Calculating model explanation...
+                  </p>
+                </div>
+
+                <!-- Two-Column Grid: A. Top Influencing Factors & B. Horizontal Bar Chart -->
+                <div class="xai-visual-grid">
+                  
+                  <!-- A. Top Influencing Factors List -->
+                  <div class="xai-factors-panel">
+                    <div class="xai-panel-header">
+                      <h4>Top Influencing Factors</h4>
+                      <span class="xai-panel-sub">Ranked by absolute contribution magnitude</span>
+                    </div>
+                    <div class="xai-factors-list" id="xai-factors-list">
+                      <!-- Injected via script.js -->
+                    </div>
+                  </div>
+
+                  <!-- B. SHAP Contribution Visualization (Horizontal Bar Chart) -->
+                  <div class="xai-chart-panel">
+                    <div class="xai-panel-header">
+                      <h4>Feature Contribution (SHAP Values)</h4>
+                      <div class="xai-chart-legend">
+                        <span class="xai-legend-item"><span class="legend-swatch swatch-towards"></span> Towards Class</span>
+                        <span class="xai-legend-item"><span class="legend-swatch swatch-away"></span> Away from Class</span>
+                      </div>
+                    </div>
+                    <div class="xai-chart-canvas-wrap">
+                      <canvas id="xai-shap-chart"></canvas>
+                    </div>
+                  </div>
+
+                </div>
+
+                <!-- D. Explanation Disclaimer -->
+                <div class="xai-disclaimer-card">
+                  <span class="xai-disc-icon">⚖️</span>
+                  <p>These explanations describe how the machine learning model arrived at its prediction. They do not establish real-world causation.</p>
+                </div>
+
+              </div>
+
+            </div>
+
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ===================================================================== -->
+      <!-- SECTION B: STATE-WISE ANALYSIS & JURISDICTION INTELLIGENCE            -->
+      <!-- ===================================================================== -->
+      <div id="section-state-analysis" class="tab-pane hidden">
+        <div class="state-analysis-container">
+          
+          <!-- Top Control Header: State Selector & View History Button -->
+          <div class="state-analysis-header-card card">
+            <div class="analysis-header-top">
+              <div class="analysis-title-wrap">
+                <div class="header-icon-badge">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="18" y1="20" x2="18" y2="10"></line>
+                    <line x1="12" y1="20" x2="12" y2="4"></line>
+                    <line x1="6" y1="20" x2="6" y2="14"></line>
+                  </svg>
+                </div>
+                <div>
+                  <h2 class="card-title" id="state-analysis-main-title">State-Wise Accident Severity Analysis</h2>
+                  <p class="card-subtitle">Comprehensive analytical view based solely on actual saved prediction records</p>
+                </div>
+              </div>
+
+              <div class="analysis-header-controls">
+                <!-- State Selection Dropdown (Only 5 most frequent states) -->
+                <div class="state-select-field">
+                  <label for="analysis-state-select" class="control-label">Jurisdiction State:</label>
+                  <select id="analysis-state-select" class="form-select analysis-state-dropdown">
+                    <option value="ALL" selected>All States (Comparative Overview)</option>
+                    <option value="CA">CA – California</option>
+                    <option value="FL">FL – Florida</option>
+                    <option value="TX">TX – Texas</option>
+                    <option value="SC">SC – South Carolina</option>
+                    <option value="NY">NY – New York</option>
+                  </select>
+                </div>
+
+                <!-- View History Toggle Button -->
+                <button type="button" id="toggle-state-history-btn" class="btn btn-primary btn-view-history">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                  <span id="toggle-history-btn-text">View History</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================================================================= -->
+          <!-- 1. ANALYTICAL CHARTS & STATS VIEW (Default)                       -->
+          <!-- ================================================================= -->
+          <div id="state-analysis-dashboard-view">
+            
+            <!-- A. State Metrics Cards Grid -->
+            <div class="stats-grid state-stats-grid" id="state-metrics-grid">
+              
+              <!-- Total Predictions for State -->
+              <div class="stat-card stat-total">
+                <div class="stat-icon-wrap">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+                  </svg>
+                </div>
+                <div class="stat-content">
+                  <span class="stat-label">Total Predictions</span>
+                  <h3 class="stat-number" id="state-stat-total">0</h3>
+                  <span class="stat-sub" id="state-stat-name-label">California Jurisdiction</span>
+                </div>
+              </div>
+
+              <!-- Class 1 Predictions -->
+              <div class="stat-card stat-class-1">
+                <div class="stat-indicator-bar bar-class-1"></div>
+                <div class="stat-content">
+                  <div class="stat-header-row">
+                    <span class="stat-label">Class 1 • Minor</span>
+                    <span class="severity-dot dot-class-1"></span>
+                  </div>
+                  <h3 class="stat-number" id="state-stat-c1">0</h3>
+                  <span class="stat-sub">Low severity impact</span>
+                </div>
+              </div>
+
+              <!-- Class 2 Predictions -->
+              <div class="stat-card stat-class-2">
+                <div class="stat-indicator-bar bar-class-2"></div>
+                <div class="stat-content">
+                  <div class="stat-header-row">
+                    <span class="stat-label">Class 2 • Moderate</span>
+                    <span class="severity-dot dot-class-2"></span>
+                  </div>
+                  <h3 class="stat-number" id="state-stat-c2">0</h3>
+                  <span class="stat-sub">Cautionary assessment</span>
+                </div>
+              </div>
+
+              <!-- Class 3 Predictions -->
+              <div class="stat-card stat-class-3">
+                <div class="stat-indicator-bar bar-class-3"></div>
+                <div class="stat-content">
+                  <div class="stat-header-row">
+                    <span class="stat-label">Class 3 • Serious</span>
+                    <span class="severity-dot dot-class-3"></span>
+                  </div>
+                  <h3 class="stat-number" id="state-stat-c3">0</h3>
+                  <span class="stat-sub">Requires medical support</span>
+                </div>
+              </div>
+
+              <!-- Class 4 Predictions -->
+              <div class="stat-card stat-class-4">
+                <div class="stat-indicator-bar bar-class-4"></div>
+                <div class="stat-content">
+                  <div class="stat-header-row">
+                    <span class="stat-label">Class 4 • Severe</span>
+                    <span class="severity-dot dot-class-4"></span>
+                  </div>
+                  <h3 class="stat-number" id="state-stat-c4">0</h3>
+                  <span class="stat-sub">Critical emergency state</span>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Empty State for State with 0 records -->
+            <div id="state-empty-state" class="card analysis-empty-card hidden">
+              <div class="empty-icon-wrap">📊</div>
+              <h3 id="state-empty-title">No Predictions Recorded for California</h3>
+              <p id="state-empty-desc">There are currently no saved prediction records for this state. Run an accident severity prediction on the Dashboard to populate state-wise charts.</p>
+            </div>
+
+            <!-- Dynamic State Analytics Charts Grid (Shown when total predictions > 0) -->
+            <div id="state-charts-grid" class="charts-grid">
+              
+              <!-- Card 1: Severity Distribution OR State Comparison -->
+              <div class="card chart-card">
+                <div class="chart-card-header">
+                  <div class="chart-header-left">
+                    <span class="chart-tag" id="chart-tag-1">Severity Share</span>
+                    <h3 class="chart-title" id="chart-title-1">Severity Distribution</h3>
+                  </div>
+                </div>
+                <div class="chart-canvas-wrap">
+                  <canvas id="chart-severity-doughnut"></canvas>
+                </div>
+              </div>
+
+              <!-- Card 2: Severity Comparison OR Cross-State Breakdown -->
+              <div class="card chart-card">
+                <div class="chart-card-header">
+                  <div class="chart-header-left">
+                    <span class="chart-tag" id="chart-tag-2">Class Comparison</span>
+                    <h3 class="chart-title" id="chart-title-2">Severity Comparison</h3>
+                  </div>
+                </div>
+                <div class="chart-canvas-wrap">
+                  <canvas id="chart-severity-bar"></canvas>
+                </div>
+              </div>
+
+              <!-- Card 3: Prediction Trends Over Time -->
+              <div class="card chart-card">
+                <div class="chart-card-header">
+                  <div class="chart-header-left">
+                    <span class="chart-tag" id="chart-tag-3">Timeline Analysis</span>
+                    <h3 class="chart-title" id="chart-title-3">Prediction Trends Over Time</h3>
+                  </div>
+                </div>
+                <div class="chart-canvas-wrap">
+                  <canvas id="chart-trend-line"></canvas>
+                </div>
+              </div>
+
+              <!-- Card 4: Weather-Based Analysis OR Cross-State Severity Distribution -->
+              <div class="card chart-card">
+                <div class="chart-card-header">
+                  <div class="chart-header-left">
+                    <span class="chart-tag" id="chart-tag-4">Environmental Correlation</span>
+                    <h3 class="chart-title" id="chart-title-4">Weather-Based Distribution</h3>
+                  </div>
+                </div>
+                <div class="chart-canvas-wrap">
+                  <canvas id="chart-weather-bar"></canvas>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- =============================================================== -->
+            <!-- ADDITIONAL GRAPH: WEEKDAY VS WEEKEND ACCIDENT SEVERITY ANALYSIS -->
+            <!-- =============================================================== -->
+            <div class="card chart-card weekday-weekend-card" id="weekday-weekend-card">
+              <div class="chart-card-header">
+                <div class="chart-header-left">
+                  <span class="chart-tag">Temporal Distribution (Mon–Fri vs Sat–Sun)</span>
+                  <h3 class="chart-title">Weekday vs Weekend Accident Severity Analysis</h3>
+                </div>
+              </div>
+
+              <div id="weekday-weekend-empty" class="weekday-empty-state hidden">
+                <p>No sufficient prediction records available for weekday/weekend analysis.</p>
+              </div>
+
+              <div id="weekday-weekend-body">
+                <div class="chart-canvas-wrap weekday-chart-wrap">
+                  <canvas id="chart-weekday-weekend"></canvas>
+                </div>
+                <div class="weekday-insight-box" id="weekday-weekend-insight-box">
+                  <span class="insight-icon">📈</span>
+                  <p id="weekday-weekend-insight">Loading weekday vs weekend severity insight...</p>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- ================================================================= -->
+          <!-- 2. STATE-SPECIFIC HISTORY VIEW (Toggled by "View History" Button) -->
+          <!-- ================================================================= -->
+          <div id="state-history-view" class="state-history-view hidden">
+            <!-- State-Specific Visual Banner (Displayed first on View History) -->
+            <div id="state-image-section" class="card state-image-card">
+              <div class="state-image-wrapper" id="state-image-wrapper">
+                <img id="state-history-image" class="state-history-image hidden" src="" alt="Selected state image" />
+                <div id="state-image-unavailable" class="state-image-unavailable hidden">
+                  <span>Image not available for this state</span>
+                </div>
+              </div>
+              <p class="state-image-caption" id="state-image-label"></p>
+            </div>
+
+            <div class="history-top-card card">
+              
+              <div class="card-header history-header">
+                <div>
+                  <div class="history-badge-title">
+                    <span class="badge-tag" id="history-state-badge">California Records</span>
+                  </div>
+                  <h2 class="card-title" id="history-table-title">California Prediction History</h2>
+                  <p class="card-subtitle">Departmental prediction records recorded exclusively for this jurisdiction</p>
+                </div>
+                
+                <div class="history-actions">
+                  <button type="button" id="back-to-analysis-btn" class="btn btn-outline" title="Return to state charts and statistics">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                    <span>Back to Analysis</span>
+                  </button>
+
+                  <button type="button" id="export-history-btn" class="btn btn-sm btn-outline" title="Export this state's records as CSV">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Export State CSV</span>
+                  </button>
+
+                  <!-- TEMPORARY_EVALUATION_RESET: Remove this button after final evaluation -->
+                  <button type="button" id="reset-test-predictions-btn" class="btn btn-sm btn-outline-danger" title="Delete test predictions for the currently logged-in officer">
+                    <span>Reset Test Predictions</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- TEMPORARY_EVALUATION_RESET: Feedback alert for reset operation -->
+              <div id="reset-test-feedback" class="alert hidden" role="status" style="margin: 0 20px 14px;">
+                <span id="reset-test-feedback-text"></span>
+              </div>
+
+              <!-- Active / Archived History Switcher & Action Feedback -->
+              <div class="history-view-tabs" role="tablist" aria-label="Prediction history view">
+                <button type="button" id="history-tab-active" class="history-tab-btn active" role="tab" aria-selected="true">
+                  Active History
+                </button>
+                <button type="button" id="history-tab-archived" class="history-tab-btn" role="tab" aria-selected="false">
+                  Archived Predictions
+                </button>
+              </div>
+
+              <div id="history-action-feedback" class="alert hidden" role="status" style="margin: 0 20px 14px;">
+                <span id="history-action-feedback-text"></span>
+              </div>
+
+              <div id="history-loading-banner" class="history-loading-banner hidden" role="status">
+                <div class="td-spinner"></div>
+                <span>Loading prediction records...</span>
+              </div>
+
+              <!-- State-Specific History Filters & Search Bar -->
+              <div class="history-filters-bar state-history-filters-bar">
+                <div class="filter-item search-filter">
+                  <label for="history-search">Search Prediction ID:</label>
+                  <div class="input-with-icon">
+                    <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="11" cy="11" r="8"></circle>
+                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="text" id="history-search" placeholder="e.g. RW-20261123..." class="form-input-sm">
+                  </div>
+                </div>
+
+                <!-- Severity Filter -->
+                <div class="filter-item">
+                  <label for="history-severity-filter">Severity:</label>
+                  <select id="history-severity-filter" class="form-select-sm">
+                    <option value="ALL">All Severities</option>
+                    <option value="1">Class 1 (Minor)</option>
+                    <option value="2">Class 2 (Moderate)</option>
+                    <option value="3">Class 3 (Serious)</option>
+                    <option value="4">Class 4 (Severe)</option>
+                  </select>
+                </div>
+
+                <!-- Date Filter -->
+                <div class="filter-item">
+                  <label for="history-date-filter">Accident Date:</label>
+                  <input type="date" id="history-date-filter" class="form-input-sm">
+                </div>
+
+                <!-- Sort Order -->
+                <div class="filter-item">
+                  <label for="history-sort">Sort Order:</label>
+                  <select id="history-sort" class="form-select-sm">
+                    <option value="newest" selected>Newest First</option>
+                    <option value="oldest">Oldest First</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- State-Specific History Records Table -->
+              <div class="table-responsive">
+                <table class="history-table" id="history-table">
+                  <thead>
+                    <tr>
+                      <th>Prediction ID</th>
+                      <th>Prediction Date</th>
+                      <th>Prediction Time</th>
+                      <th>Officer ID</th>
+                      <th>State</th>
+                      <th>Weather Condition</th>
+                      <th>Selected Additional Road Feature</th>
+                      <th>Predicted Severity</th>
+                      <th>Accident Location</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="history-table-body">
+                    <!-- Populated by script.js -->
+                  </tbody>
+                </table>
+
+                <!-- Empty State for History Table -->
+                <div id="history-empty-state" class="history-empty-state">
+                  <div class="empty-icon-wrap">📋</div>
+                  <h3 id="history-empty-state-title">No Prediction Records Found for This State</h3>
+                  <p id="empty-state-msg">No accident severity predictions have been recorded for this state yet.</p>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ===================================================================== -->
+      <!-- SECTION C: ACCIDENT-PRONE TIME DETECTOR (Historical Analytics)        -->
+      <!-- ===================================================================== -->
+      <div id="section-time-detector" class="tab-pane hidden">
+        <div class="td-container">
+          <!-- Header & Filters Card -->
+          <div class="card td-header-card">
+            <div class="td-header-top">
+              <div class="td-title-wrap">
+                <div class="header-icon-badge">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                </div>
+                <div>
+                  <h2 class="card-title">Accident-Prone Time Detector</h2>
+                  <p class="card-subtitle">Historical accident frequency analysis by hour, day of week, weather, and lighting (Us_Accidents.csv)</p>
+                </div>
+              </div>
+              <span class="td-scope-pill">Historical Records Only • Non-Predictive</span>
+            </div>
+
+            <div class="td-filters-grid">
+              <div class="td-filter-field">
+                <label for="td-state-select">State (Five Supported Jurisdictions)</label>
+                <select id="td-state-select" class="form-select">
+                  <option value="CA">CA – California</option>
+                  <option value="FL">FL – Florida</option>
+                  <option value="TX">TX – Texas</option>
+                  <option value="SC">SC – South Carolina</option>
+                  <option value="NY">NY – New York</option>
+                </select>
+              </div>
+              <div class="td-filter-field">
+                <label for="td-year-select">Historical Year</label>
+                <select id="td-year-select" class="form-select">
+                  <option value="ALL">All Years</option>
+                </select>
+              </div>
+              <div class="td-filter-field">
+                <label for="td-day-type">Day Type</label>
+                <select id="td-day-type" class="form-select">
+                  <option value="all" selected>All Days</option>
+                  <option value="weekdays">Weekdays (Mon–Fri)</option>
+                  <option value="weekends">Weekends (Sat–Sun)</option>
+                </select>
+              </div>
+              <div class="td-filter-actions">
+                <button type="button" id="td-reset-btn" class="btn btn-sm btn-outline">Reset</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Loading & Error Banners -->
+          <div id="td-loading-banner" class="td-status-banner td-status-loading hidden" role="status">
+            <div class="td-spinner"></div>
+            <span>Analyzing historical accident records...</span>
+          </div>
+          <div id="td-error-banner" class="td-status-banner td-status-error hidden" role="alert">
+            <span id="td-error-text"></span>
+          </div>
+
+          <!-- A. Summary Statistics Cards (Distinct Muted Pastel Backgrounds) -->
+          <div class="td-stats-grid">
+            <div class="td-stat-card td-card-blue">
+              <div class="td-stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
+                </svg>
+              </div>
+              <div class="td-stat-body">
+                <span class="td-stat-label">Total Recorded Accidents</span>
+                <span class="td-stat-value" id="td-stat-total">0</span>
+                <span class="td-stat-sub">Historical records in selection</span>
+              </div>
+            </div>
+
+            <div class="td-stat-card td-card-lavender">
+              <div class="td-stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+              </div>
+              <div class="td-stat-body">
+                <span class="td-stat-label">Peak Accident Hour</span>
+                <span class="td-stat-value" id="td-stat-peak-hour">N/A</span>
+                <span class="td-stat-sub" id="td-stat-peak-hour-sub">--</span>
+              </div>
+            </div>
+
+            <div class="td-stat-card td-card-mint">
+              <div class="td-stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                  <line x1="16" y1="2" x2="16" y2="6"></line>
+                  <line x1="8" y1="2" x2="8" y2="6"></line>
+                  <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+              </div>
+              <div class="td-stat-body">
+                <span class="td-stat-label">Peak Accident Day</span>
+                <span class="td-stat-value" id="td-stat-peak-day">N/A</span>
+                <span class="td-stat-sub" id="td-stat-peak-day-sub">--</span>
+              </div>
+            </div>
+
+            <div class="td-stat-card td-card-peach">
+              <div class="td-stat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"></path>
+                </svg>
+              </div>
+              <div class="td-stat-body">
+                <span class="td-stat-label">Peak Accident Time Period</span>
+                <span class="td-stat-value" id="td-stat-peak-interval">N/A</span>
+                <span class="td-stat-sub" id="td-stat-peak-interval-sub">--</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- B. Hourly Accident Frequency Bar Chart -->
+          <div class="td-chart-card">
+            <div class="td-section-header">
+              <div>
+                <h3 class="td-section-title">Hourly Historical Accident Frequency</h3>
+                <p class="td-section-sub">Number of historical accidents recorded during each hour of the day (peak hour highlighted in red)</p>
+              </div>
+            </div>
+            <div class="td-chart-wrap">
+              <canvas id="td-hourly-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- C. Day vs Hour Heatmap -->
+          <div class="td-heatmap-card">
+            <div class="td-section-header">
+              <div>
+                <h3 class="td-section-title">Day vs Hour Historical Frequency Heatmap</h3>
+                <p class="td-section-sub">Historical accident counts across Monday–Sunday and hours 00–23 for the same filtered records</p>
+              </div>
+              <div class="td-heatmap-legend">
+                <span>Low</span>
+                <span class="td-legend-box td-heat-0"></span>
+                <span class="td-legend-box td-heat-1"></span>
+                <span class="td-legend-box td-heat-2"></span>
+                <span class="td-legend-box td-heat-3"></span>
+                <span class="td-legend-box td-heat-4"></span>
+                <span class="td-legend-box td-heat-5"></span>
+                <span>High</span>
+                <span class="td-legend-peak"><span class="td-legend-box td-heat-5 td-heat-peak"></span> Highest Cell</span>
+              </div>
+            </div>
+            <div class="td-heatmap-scroll" id="td-heatmap-container"></div>
+          </div>
+
+          <!-- D. Weather & Lighting Analysis During Peak Hours -->
+          <div class="td-panel-card">
+            <div class="td-section-header">
+              <div>
+                <h3 class="td-section-title">Weather &amp; Lighting Conditions During Peak Hours</h3>
+                <p class="td-section-sub" id="td-peak-conditions-sub">Top recorded weather and lighting patterns during peak historical hours</p>
+              </div>
+            </div>
+            <div class="td-two-col-grid">
+              <div>
+                <h4 style="margin:0 0 12px; font-size:0.92rem; color:var(--navy-900);">Top Weather Conditions (Peak Hours)</h4>
+                <div id="td-weather-breakdown" class="td-breakdown-list"></div>
+              </div>
+              <div>
+                <h4 style="margin:0 0 12px; font-size:0.92rem; color:var(--navy-900);">Lighting Conditions (Sunrise_Sunset)</h4>
+                <div id="td-lighting-breakdown" class="td-breakdown-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- E & F. Key Insights and Traffic Police Recommendations -->
+          <div class="td-two-col-grid">
+            <div class="td-panel-card">
+              <div class="td-section-header">
+                <div>
+                  <h3 class="td-section-title">Key Historical Insights</h3>
+                  <p class="td-section-sub">Automatically derived from the filtered historical dataset</p>
+                </div>
+              </div>
+              <ul id="td-insights-list" class="td-bullet-list"></ul>
+            </div>
+
+            <div class="td-panel-card">
+              <div class="td-section-header">
+                <div>
+                  <h3 class="td-section-title">Traffic Police Recommendations</h3>
+                  <p class="td-section-sub">Data-supported patrol and monitoring guidance</p>
+                </div>
+              </div>
+              <ul id="td-recommendations-list" class="td-bullet-list"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+    </div>
+
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 3. INDIVIDUAL PREDICTION DETAIL MODAL                                     -->
+  <!-- ========================================================================= -->
+  <div id="detail-modal" class="modal-overlay hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <span class="modal-icon">📑</span>
+          <div>
+            <h3 id="modal-prediction-id">Prediction Record RW-XXXXX</h3>
+            <span class="modal-subtitle" id="modal-timestamp">Timestamp: --</span>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn" id="close-detail-modal" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-detail-grid">
+          
+          <div class="modal-spec-card">
+            <h4>Accident Summary</h4>
+            <div class="modal-spec-row">
+              <span class="modal-spec-label">Assigned Officer:</span>
+              <span class="modal-spec-val" id="modal-officer">--</span>
+            </div>
+            <div class="modal-spec-row">
+              <span class="modal-spec-label">Accident Date:</span>
+              <span class="modal-spec-val" id="modal-date">--</span>
+            </div>
+            <div class="modal-spec-row">
+              <span class="modal-spec-label">Time of Accident:</span>
+              <span class="modal-spec-val" id="modal-accident-time">--:--</span>
+            </div>
+            <div class="modal-spec-row">
+              <span class="modal-spec-label">State Jurisdiction:</span>
+              <span class="modal-spec-val" id="modal-state">--</span>
+            </div>
+            <div class="modal-spec-row">
+              <span class="modal-spec-label">Weather Condition:</span>
+              <span class="modal-spec-val" id="modal-weather">--</span>
+            </div>
+            <div class="modal-spec-row">
+              <span class="modal-spec-label">Additional Road Feature:</span>
+              <span class="modal-spec-val" id="modal-feature">--</span>
+            </div>
+            <div class="modal-spec-row">
+              <span class="modal-spec-label">Latitude & Longitude:</span>
+              <span class="modal-spec-val" id="modal-coords">--</span>
+            </div>
+          </div>
+
+          <div class="modal-severity-card">
+            <h4>Severity Classification</h4>
+            <div class="modal-severity-badge-wrap" id="modal-severity-badge-wrap">
+              <span id="modal-severity-badge" class="severity-badge-modal">Class 2</span>
+              <strong id="modal-severity-title">Moderate Accident</strong>
+            </div>
+            <p class="modal-severity-desc" id="modal-severity-desc">Description</p>
+            
+            <div class="modal-probs-wrap">
+              <h5>Class Probabilities Breakdown:</h5>
+              <div id="modal-prob-list" class="prob-bars-list"></div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Mini Map Preview in Modal -->
+        <div class="modal-mini-map-container">
+          <h4>Incident Location Preview</h4>
+          <div id="modal-mini-map" class="modal-mini-map"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="dismiss-detail-modal">Close Details</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS (Local with CDN fallback) -->
+  <script src="assets/leaflet/leaflet.js"></script>
+  
+  <!-- Chart.js (for probability analytics) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- State GeoJSON Data -->
+  <script src="assets/five_states_data.js"></script>
+
+  <!-- Application Logic -->
+  <script src="script.js?v=7.7"></script>
+</body>
+</html>

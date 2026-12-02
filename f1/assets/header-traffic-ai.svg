@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 116" fill="none">
+  <defs>
+    <linearGradient id="hwyGrad" x1="10" y1="106" x2="290" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.15"/>
+      <stop offset="60%" stop-color="#22d3ee" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#14b8a6" stop-opacity="0.75"/>
+    </linearGradient>
+    <linearGradient id="shieldCore" x1="190" y1="14" x2="256" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+    <linearGradient id="patrolBody" x1="78" y1="68" x2="152" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle AI Network Pattern -->
+  <g stroke="#38bdf8" stroke-opacity="0.22" stroke-width="1">
+    <line x1="28" y1="26" x2="74" y2="42"/>
+    <line x1="74" y1="42" x2="128" y2="22"/>
+    <line x1="128" y1="22" x2="184" y2="36"/>
+    <line x1="248" y1="26" x2="282" y2="48"/>
+    <line x1="252" y1="74" x2="282" y2="48"/>
+  </g>
+  <circle cx="28" cy="26" r="2.5" fill="#22d3ee" fill-opacity="0.7"/>
+  <circle cx="74" cy="42" r="3" fill="#38bdf8" fill-opacity="0.8"/>
+  <circle cx="128" cy="22" r="2.5" fill="#facc15" fill-opacity="0.85"/>
+  <circle cx="282" cy="48" r="3" fill="#5eead4" fill-opacity="0.8"/>
+
+  <!-- Glowing Curved Highway -->
+  <path d="M12 104 C76 92, 134 72, 206 66" stroke="url(#hwyGrad)" stroke-width="16" stroke-linecap="round"/>
+  <path d="M12 104 C76 92, 134 72, 206 66" stroke="#e0f2fe" stroke-opacity="0.8" stroke-width="1.8" stroke-dasharray="8 6" stroke-linecap="round"/>
+
+  <!-- Sleek Patrol Vehicle Silhouette -->
+  <g transform="translate(86, 62)">
+    <path d="M6 16 L16 6 H44 L56 16 H64 C67 16 68 18 68 21 V26 H2 V20 C2 17 4 16 6 16 Z" fill="url(#patrolBody)"/>
+    <path d="M18 8 H42 L50 16 H12 Z" fill="#0f172a" fill-opacity="0.75"/>
+    <!-- Lightbar (Blue & Red/Amber) -->
+    <rect x="24" y="2" width="12" height="4" rx="2" fill="#38bdf8"/>
+    <rect x="24" y="2" width="6" height="4" rx="1.5" fill="#ef4444"/>
+    <!-- Wheels -->
+    <circle cx="16" cy="26" r="5" fill="#0f172a" stroke="#cbd5e1" stroke-width="1.5"/>
+    <circle cx="52" cy="26" r="5" fill="#0f172a" stroke="#cbd5e1" stroke-width="1.5"/>
+  </g>
+
+  <!-- Radar Rings & AI Shield -->
+  <circle cx="222" cy="52" r="40" stroke="#22d3ee" stroke-opacity="0.2" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <path d="M222 18 L252 29 V52 C252 70 239 83 222 89 C205 83 192 70 192 52 V29 L222 18 Z" fill="url(#shieldCore)" fill-opacity="0.22" stroke="url(#shieldCore)" stroke-width="2.2"/>
+  <path d="M211 52 L219 60 L235 42" stroke="#ecfeff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

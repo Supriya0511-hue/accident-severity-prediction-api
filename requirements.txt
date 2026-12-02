@@ -5,3 +5,11 @@ numpy==2.5.5
 scikit-learn==1.9.1
 joblib==1.6.0
 scipy==1.18.1
+shap>=0.46.0
+sqlalchemy>=2.0.0
+pymysql>=1.1.0
+cryptography>=42.0.0
+PyJWT>=2.8.0
+bcrypt>=4.1.0
+python-dotenv>=1.0.0
+email-validator>=2.0.0
