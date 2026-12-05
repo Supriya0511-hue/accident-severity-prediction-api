@@ -1699,6 +1699,36 @@ input, select, textarea {
 .prob-fill-3 { background-color: var(--sev-3-color); }
 .prob-fill-4 { background-color: var(--sev-4-color); }
 
+.modal-severity-card .prob-track {
+  background: #e2e8f0;
+}
+
+.prob-row-highest {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.prob-highest-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: var(--navy-800);
+  vertical-align: middle;
+}
+
+.prob-unavailable-msg {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-style: italic;
+  margin: 4px 0 0;
+}
+
 .summary-specs-list {
   display: flex;
   flex-direction: column;

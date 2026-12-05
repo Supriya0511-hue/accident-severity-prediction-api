@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS predictions (
     weather VARCHAR(100) NOT NULL,
     road_feature VARCHAR(100) NOT NULL,
     predicted_severity INT NOT NULL,
+    prob_severity_1 FLOAT NULL,
+    prob_severity_2 FLOAT NULL,
+    prob_severity_3 FLOAT NULL,
+    prob_severity_4 FLOAT NULL,
     is_test BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_predictions_officer

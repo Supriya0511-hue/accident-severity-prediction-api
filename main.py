@@ -137,6 +137,12 @@ async def lifespan(app: FastAPI):
                     conn.execute(
                         text("ALTER TABLE predictions ADD COLUMN is_archived BOOLEAN NOT NULL DEFAULT FALSE AFTER is_test")
                     )
+            for prob_col in ("prob_severity_1", "prob_severity_2", "prob_severity_3", "prob_severity_4"):
+                if prob_col not in existing_cols:
+                    with engine.begin() as conn:
+                        conn.execute(
+                            text(f"ALTER TABLE predictions ADD COLUMN {prob_col} FLOAT NULL")
+                        )
         db = SessionLocal()
         try:
             seed_preassigned_officers(db)
@@ -642,6 +648,22 @@ def extract_accident_date(data: dict):
 
 
 def serialize_prediction(rec: Prediction, officer: Officer) -> dict:
+    has_probabilities = (
+        rec.prob_severity_1 is not None
+        and rec.prob_severity_2 is not None
+        and rec.prob_severity_3 is not None
+        and rec.prob_severity_4 is not None
+    )
+    class_probabilities = (
+        {
+            "1": float(rec.prob_severity_1),
+            "2": float(rec.prob_severity_2),
+            "3": float(rec.prob_severity_3),
+            "4": float(rec.prob_severity_4),
+        }
+        if has_probabilities
+        else None
+    )
     return {
         "prediction_id": rec.prediction_id,
         "display_id": f"RW-{rec.accident_date.strftime('%Y%m%d')}-{rec.prediction_id:04d}",
@@ -658,6 +680,7 @@ def serialize_prediction(rec: Prediction, officer: Officer) -> dict:
         "additional_road_feature": rec.road_feature,
         "predicted_severity": rec.predicted_severity,
         "severity_message": severity_messages.get(rec.predicted_severity, ""),
+        "class_probabilities": class_probabilities,
         "is_test": rec.is_test,
         "is_archived": bool(getattr(rec, "is_archived", False)),
         "timestamp": rec.created_at.isoformat() if rec.created_at else None,
@@ -748,13 +771,17 @@ def predict(
             "Unknown accident severity."
         )
 
-        # Prepare probability output
-        class_probabilities = {
-            str(cls): round(float(prob), 4)
+        # Prepare probability output mapped via model.classes_
+        raw_class_probs = {
+            str(int(cls)): round(float(prob), 4)
             for cls, prob in zip(
                 model.classes_,
                 probabilities
             )
+        }
+        class_probabilities = {
+            str(c): raw_class_probs.get(str(c), 0.0)
+            for c in (1, 2, 3, 4)
         }
 
         # Generate SHAP explanation without modifying prediction outcome
@@ -785,6 +812,10 @@ def predict(
                 weather=weather_val,
                 road_feature=road_feat_val,
                 predicted_severity=severity,
+                prob_severity_1=class_probabilities["1"],
+                prob_severity_2=class_probabilities["2"],
+                prob_severity_3=class_probabilities["3"],
+                prob_severity_4=class_probabilities["4"],
                 is_test=is_test_flag,
             )
             db.add(db_record)
@@ -1075,15 +1106,14 @@ def reset_test_predictions(
 ):
     """
     TEMPORARY_EVALUATION_RESET:
-    Delete only test predictions (is_test = TRUE) belonging to the authenticated officer.
-    Never deletes normal predictions, other officers' records, or officer accounts.
+    Delete all prediction records belonging to the authenticated officer.
+    Never deletes other officers' records or officer accounts.
     """
     try:
         deleted_count = (
             db.query(Prediction)
             .filter(
                 Prediction.officer_id == current_officer.officer_id,
-                Prediction.is_test == True,  # noqa: E712
             )
             .delete(synchronize_session=False)
         )
@@ -1092,7 +1122,7 @@ def reset_test_predictions(
             "status": "success",
             "deleted_count": deleted_count,
             "officer_id": current_officer.officer_id,
-            "message": f"Reset complete: {deleted_count} test prediction record(s) removed for {current_officer.name}.",
+            "message": f"Reset complete: {deleted_count} prediction record(s) removed for {current_officer.name}.",
         }
     except Exception as e:
         db.rollback()

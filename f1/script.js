@@ -12,9 +12,9 @@
 // =============================================================================
 
 const DEFAULT_API_BASE_URL =
-  (window.location.protocol === 'http:' || window.location.protocol === 'https:')
-    ? window.location.origin
-    : 'http://127.0.0.1:8000';
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ? 'http://127.0.0.1:8000'
+    : 'https://accident-severity-prediction-api.onrender.com';
 
 const RESOLVED_BASE_URL = (
   localStorage.getItem('roadwise_api_base_url') ||
@@ -27,22 +27,6 @@ const API_CONFIG = {
   AUTH_STORAGE_KEY: 'roadwise_ai_police_auth_v2',
   SESSION_TIMEOUT_HOURS: 8
 };
-
-/**
- * Safely read and parse a Fetch Response body exactly once.
- * Prevents "Unexpected end of JSON input" on empty or malformed server responses.
- */
-async function safeParseJson(response) {
-  const rawText = await response.text();
-  if (!rawText || !rawText.trim()) {
-    return { data: null, isEmpty: true, isInvalidJson: false, rawText: '' };
-  }
-  try {
-    return { data: JSON.parse(rawText), isEmpty: false, isInvalidJson: false, rawText };
-  } catch (e) {
-    return { data: null, isEmpty: false, isInvalidJson: true, rawText };
-  }
-}
 
 // Five Most Frequent States based on actual US_Accidents.csv counts
 const SUPPORTED_STATES = {
@@ -151,21 +135,11 @@ class AuthService {
     }
 
     if (!response.ok) {
-      let detail = '';
+      let detail = 'Invalid officer email or password.';
       try {
         const errJson = await response.json();
-        detail = errJson.detail || '';
+        detail = errJson.detail || detail;
       } catch (e) {}
-
-      if (!detail) {
-        if (response.status === 401) {
-          detail = 'Invalid officer email or password.';
-        } else if (response.status === 503) {
-          detail = 'Authentication database temporarily unavailable.';
-        } else {
-          detail = `Authentication server error (HTTP ${response.status}). Please try again later.`;
-        }
-      }
       throw new Error(detail);
     }
 
@@ -949,18 +923,17 @@ class PredictionEngine {
       throw new Error('Session expired. Please log in again.');
     }
 
-    const parsed = await safeParseJson(response);
-
     if (!response.ok) {
-      const errorDetail = parsed.data?.detail || response.statusText || `HTTP ${response.status}`;
+      const errBody = await response.text();
+      let errorDetail = response.statusText;
+      try {
+        const parsed = JSON.parse(errBody);
+        errorDetail = parsed.detail || errorDetail;
+      } catch (e) {}
       throw new Error(`Backend Error (${response.status}): ${errorDetail}`);
     }
 
-    if (parsed.isEmpty || parsed.isInvalidJson || !parsed.data || typeof parsed.data !== 'object') {
-      throw new Error('The server returned an empty or incomplete prediction response. Please try again.');
-    }
-
-    const apiResult = parsed.data;
+    const apiResult = await response.json();
     console.log('[RoadWise AI] Received prediction response:', apiResult);
 
     const explanationData = apiResult.explanation || null;
@@ -1061,8 +1034,8 @@ class StateAnalysisManager {
   // TEMPORARY_EVALUATION_RESET: Reset test predictions handler
   static async handleResetTestPredictions() {
     const confirmed = confirm(
-      'Are you sure you want to delete all test prediction records (is_test = TRUE) for your account?\n\n' +
-      'Your normal predictions and other officers\' records will remain untouched.'
+      'Are you sure you want to delete all prediction records for your account?\n\n' +
+      'Other officers\' records will remain untouched.'
     );
     if (!confirmed) return;
 
@@ -1087,16 +1060,10 @@ class StateAnalysisManager {
         return;
       }
 
-      const parsed = await safeParseJson(res);
+      const data = await res.json();
       if (!res.ok) {
-        throw new Error(parsed.data?.detail || `Failed to reset test predictions (HTTP ${res.status}).`);
+        throw new Error(data.detail || 'Failed to reset test predictions.');
       }
-
-      if (parsed.isEmpty || parsed.isInvalidJson || !parsed.data || typeof parsed.data !== 'object') {
-        throw new Error('The server returned an empty or invalid response while resetting test predictions. Please try again.');
-      }
-
-      const data = parsed.data;
 
       if (feedbackEl && feedbackText) {
         feedbackEl.className = 'alert alert-success';
@@ -1104,7 +1071,11 @@ class StateAnalysisManager {
         feedbackEl.classList.remove('hidden');
       }
 
+      AppState.historyRecords = [];
       await this.refresh();
+      if (AppState.analysisViewMode === 'charts') {
+        await this.fetchAndRenderHistory(AppState.analysisState);
+      }
     } catch (err) {
       if (feedbackEl && feedbackText) {
         feedbackEl.className = 'alert alert-danger';
@@ -2775,23 +2746,40 @@ class UI {
     if (desc) desc.textContent = record.severity_message;
 
     const probList = document.getElementById('modal-prob-list');
-    if (probList && record.class_probabilities) {
+    if (probList) {
       probList.innerHTML = '';
-      [1, 2, 3, 4].forEach(c => {
-        const p = (record.class_probabilities[String(c)] || 0) * 100;
-        const div = document.createElement('div');
-        div.className = 'prob-row';
-        div.innerHTML = `
-          <div class="prob-label-wrap">
-            <span>Class ${c}</span>
-            <strong style="color:${SEVERITY_INFO[c].color}">${p.toFixed(1)}%</strong>
-          </div>
-          <div class="prob-track">
-            <div class="prob-fill prob-fill-${c}" style="width:${p}%"></div>
-          </div>
-        `;
-        probList.appendChild(div);
-      });
+      const probsObj = record.class_probabilities;
+      const hasProbs = Boolean(
+        probsObj &&
+        typeof probsObj === 'object' &&
+        [1, 2, 3, 4].some(c => probsObj[String(c)] !== undefined && probsObj[String(c)] !== null)
+      );
+
+      if (!hasProbs) {
+        probList.innerHTML = '<p class="prob-unavailable-msg">Probability details are unavailable for this prediction.</p>';
+      } else {
+        const probEntries = [1, 2, 3, 4].map(c => ({
+          cls: c,
+          pct: Math.min(100, Math.max(0, Number(probsObj[String(c)] ?? 0) * 100))
+        }));
+        const maxPct = Math.max(...probEntries.map(e => e.pct));
+
+        probEntries.forEach(({ cls, pct }) => {
+          const isHighest = maxPct > 0 && pct === maxPct;
+          const div = document.createElement('div');
+          div.className = isHighest ? 'prob-row prob-row-highest' : 'prob-row';
+          div.innerHTML = `
+            <div class="prob-label-wrap">
+              <span>Severity ${cls}${isHighest ? ' <span class="prob-highest-badge">Highest</span>' : ''}</span>
+              <strong style="color:${SEVERITY_INFO[cls].color}">${pct.toFixed(2)}%</strong>
+            </div>
+            <div class="prob-track">
+              <div class="prob-fill prob-fill-${cls}" style="width:${pct.toFixed(2)}%"></div>
+            </div>
+          `;
+          probList.appendChild(div);
+        });
+      }
     }
 
     modal.classList.remove('hidden');
@@ -2980,16 +2968,10 @@ class TimeDetectorManager {
         window.location.reload();
         return;
       }
-      const parsed = await safeParseJson(res);
+      const data = await res.json();
       if (!res.ok) {
-        throw new Error(parsed.data?.detail || `Failed to analyze historical accident times (HTTP ${res.status}).`);
+        throw new Error(data.detail || 'Failed to analyze historical accident times.');
       }
-
-      if (parsed.isEmpty || parsed.isInvalidJson || !parsed.data || typeof parsed.data !== 'object') {
-        throw new Error('The server returned an empty or invalid response from Time Analysis. Please try again.');
-      }
-
-      const data = parsed.data;
 
       this.renderDashboard(data);
     } catch (err) {
